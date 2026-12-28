@@ -1,0 +1,663 @@
+diff --git a/backend/db.py b/backend/db.py
+index cb972c9..2b3e88a 100644
+--- a/backend/db.py
++++ b/backend/db.py
+@@ -61,6 +61,11 @@ CREATE TABLE IF NOT EXISTS holds (
+ CREATE INDEX IF NOT EXISTS ix_holds_member ON holds(member_id);
+ CREATE INDEX IF NOT EXISTS ix_holds_tool ON holds(tool_id);
+ 
++-- At most one open hold per member and tool. Closed rows do not block a new hold.
++CREATE UNIQUE INDEX IF NOT EXISTS uq_holds_one_active
++    ON holds(member_id, tool_id)
++    WHERE state IN ('requested', 'approved', 'issued');
++
+ CREATE TABLE IF NOT EXISTS idempotency (
+     actor_id      TEXT NOT NULL,
+     scope         TEXT NOT NULL,
+diff --git a/backend/domain.py b/backend/domain.py
+index 8226259..42e2796 100644
+--- a/backend/domain.py
++++ b/backend/domain.py
+@@ -1,19 +1,33 @@
+-"""Domain rules for the Alderwick Hold Desk — first integration draft.
++"""Domain rules for the Alderwick Hold Desk.
+ 
+-This draft grew out of the paper ledger and gets the happy path right.  It has
+-not yet been hardened for two desks working at once, retries, or partial input.
++Everything that can change data runs in one `BEGIN IMMEDIATE` SQLite transaction.
++That makes the availability check, the optimistic-version check and the counter
++updates one atomic step, so two desks can never approve the last copy at once.
+ """
+ from __future__ import annotations
+ 
++import hashlib
++import json
++import re
+ import sqlite3
+-from typing import Any
++from contextlib import contextmanager
++from typing import Any, Iterator
+ 
+ from . import db
+-from .db import CATEGORIES, HOLD_STATES, TOOL_STATUSES
++from .db import ACTIVE_STATES, CATEGORIES, HOLD_STATES, TOOL_STATUSES
++
++IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,79}$")
++NOTE_MAX_LEN = 140
++SEARCH_MAX_LEN = 60
++
++TOOL_SORTS = {"name": "LOWER(name)", "category": "LOWER(category)", "available": "({avail})", "total": "copies_total"}
++HOLD_SORTS = {"created": "h.created_at", "updated": "h.updated_at", "tool": "LOWER(t.name)"}
++
++AVAILABLE_EXPR = "(copies_total - copies_on_loan - copies_in_repair - copies_reserved)"
+ 
+ 
+ class ApiError(Exception):
+-    """An expected failure with a machine code and a safe public message."""
++    """An expected failure with a stable machine code and a safe public message."""
+ 
+     def __init__(self, status: int, code: str, message: str, *, fields: list[dict] | None = None,
+                  details: dict | None = None):
+@@ -33,6 +47,10 @@ class ApiError(Exception):
+         return {"error": error}
+ 
+ 
++def validation_field(field: str, message: str) -> ApiError:
++    return ApiError(422, "VALIDATION_ERROR", "The request is not valid.", fields=[{"field": field, "message": message}])
++
++
+ def authenticate(token: str) -> dict | None:
+     conn = db.connect()
+     try:
+@@ -86,73 +104,188 @@ def _fetch_hold(conn: sqlite3.Connection, hold_id: str) -> dict | None:
+     return _hold(row) if row else None
+ 
+ 
++@contextmanager
++def _tx(immediate: bool = False) -> Iterator[sqlite3.Connection]:
++    conn = db.connect()
++    began = False
++    try:
++        if immediate:
++            conn.execute("BEGIN IMMEDIATE")
++            began = True
++        yield conn
++        if began:
++            conn.execute("COMMIT")
++    except BaseException:
++        if began:
++            try:
++                conn.execute("ROLLBACK")
++            except sqlite3.Error:
++                pass
++        raise
++    finally:
++        conn.close()
++
++
++def _canonical(payload: Any) -> str:
++    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
++
++
++def _fingerprint(scope: str, payload: Any) -> str:
++    return hashlib.sha256((scope + "\n" + _canonical(payload)).encode("utf-8")).hexdigest()
++
++
++def _lookup_idempotent(conn: sqlite3.Connection, actor_id: str, scope: str, key: str,
++                       fingerprint: str) -> tuple[dict, int] | None:
++    row = conn.execute(
++        "SELECT request_hash, status_code, response_json FROM idempotency "
++        "WHERE actor_id = ? AND scope = ? AND key = ?",
++        (actor_id, scope, key),
++    ).fetchone()
++    if row is None:
++        return None
++    if row["request_hash"] != fingerprint:
++        raise ApiError(409, "IDEMPOTENCY_MISMATCH",
++                       "This Idempotency-Key was already used for a different request.", details={"key": key})
++    return json.loads(row["response_json"]), int(row["status_code"])
++
++
++def _store_idempotent(conn: sqlite3.Connection, actor_id: str, scope: str, key: str, fingerprint: str,
++                      status_code: int, body: dict) -> None:
++    conn.execute(
++        "INSERT INTO idempotency(actor_id, scope, key, request_hash, status_code, response_json, created_at) "
++        "VALUES (?, ?, ?, ?, ?, ?, ?)",
++        (actor_id, scope, key, fingerprint, status_code, _canonical(body), db.utcnow()),
++    )
++
++
++def _require_idempotency_key(key: str | None) -> str:
++    if key is None or key == "":
++        raise ApiError(400, "IDEMPOTENCY_KEY_REQUIRED", "This command requires an Idempotency-Key header.")
++    if not IDEMPOTENCY_KEY_RE.match(key):
++        raise ApiError(400, "INVALID_IDEMPOTENCY_KEY",
++                       "Idempotency-Key must be 8 to 80 characters of letters, digits, '.', '_', ':' or '-'.")
++    return key
++
++
++def _normalise_note(note: Any) -> str:
++    text = "" if note is None else str(note).strip()
++    if len(text) > NOTE_MAX_LEN:
++        raise validation_field("note", f"note must be at most {NOTE_MAX_LEN} characters after trimming.")
++    return text
++
++
++def _version_conflict(hold: dict) -> ApiError:
++    return ApiError(409, "VERSION_CONFLICT", "This hold was changed by someone else. Refresh and try again.",
++                    details={"current_version": hold["version"], "current_state": hold["state"]})
++
++
++def _invalid_transition(hold: dict, action: str) -> ApiError:
++    return ApiError(409, "INVALID_TRANSITION", f"This hold cannot be {action}d from its current state.",
++                    details={"from": hold["state"], "action": action})
++
++
++def _check_version(hold: dict, expected_version: Any) -> None:
++    if hold["version"] != expected_version:
++        raise _version_conflict(hold)
++
++
+ # --------------------------------------------------------------------------- queries
+ 
+ 
+ def list_tools(*, search: str | None = None, category: str | None = None, status: str | None = None,
+                available: bool | None = None, sort: str = "name", order: str = "asc",
+                page: int = 1, page_size: int = 8) -> dict:
++    if category is not None and category not in CATEGORIES:
++        raise validation_field("category", "Choose one of the listed categories.")
++    if status is not None and status not in TOOL_STATUSES:
++        raise validation_field("status", "status must be 'active' or 'retired'.")
++    if sort not in TOOL_SORTS:
++        raise validation_field("sort", "sort must be one of: name, category, available, total.")
++    if order not in ("asc", "desc"):
++        raise validation_field("order", "order must be 'asc' or 'desc'.")
++
+     where = ["1 = 1"]
+     params: list[Any] = []
+-    if search:
+-        where.append("name LIKE ?")
+-        params.append(f"%{search}%")
+-    if category:
++    if search is not None and search.strip():
++        term = search.strip()
++        if len(term) > SEARCH_MAX_LEN:
++            raise validation_field("search", f"search must be at most {SEARCH_MAX_LEN} characters.")
++        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
++        where.append("LOWER(name) LIKE LOWER(?) ESCAPE '\\'")
++        params.append(f"%{escaped}%")
++    if category is not None:
+         where.append("category = ?")
+         params.append(category)
+-    if status:
++    if status is not None:
+         where.append("status = ?")
+         params.append(status)
++    if available is not None:
++        where.append(f"{AVAILABLE_EXPR} {'> 0' if available else '<= 0'}")
++
++    where_sql = " AND ".join(where)
++    sort_expr = TOOL_SORTS[sort].format(avail=AVAILABLE_EXPR)
++    direction = order.upper()
+ 
+     conn = db.connect()
+     try:
++        total = int(conn.execute(f"SELECT COUNT(*) FROM tools WHERE {where_sql}", params).fetchone()[0])
+         rows = conn.execute(
+-            "SELECT * FROM tools WHERE " + " AND ".join(where)
+-            + f" ORDER BY {sort} {order} LIMIT ? OFFSET ?",
++            f"SELECT * FROM tools WHERE {where_sql} ORDER BY {sort_expr} {direction}, id ASC LIMIT ? OFFSET ?",
+             [*params, page_size, (page - 1) * page_size],
+         ).fetchall()
+-        items = [_tool(r) for r in rows]
+-        total = len(items)
+-        if available is not None:
+-            items = [item for item in items if (item["copies_available"] > 0) == bool(available)]
+-        total_pages = (total + page_size - 1) // page_size
+-        return {
+-            "items": items, "page": page, "page_size": page_size, "total": total,
+-            "total_pages": total_pages, "has_next": page < total_pages, "has_prev": page > 1,
+-        }
+     finally:
+         conn.close()
+ 
++    total_pages = (total + page_size - 1) // page_size
++    return {
++        "items": [_tool(r) for r in rows], "page": page, "page_size": page_size, "total": total,
++        "total_pages": total_pages, "has_next": page < total_pages, "has_prev": page > 1,
++    }
++
+ 
+ def list_holds(user: dict, *, state: str | None = None, tool_id: str | None = None,
+                member_id: str | None = None, sort: str = "created", order: str = "desc",
+                page: int = 1, page_size: int = 10) -> dict:
+-    # First draft: the queue shows the newest holds first and ignores sort/order.
++    if state is not None and state not in HOLD_STATES:
++        raise validation_field("state", "state is not a known hold state.")
++    if sort not in HOLD_SORTS:
++        raise validation_field("sort", "sort must be one of: created, updated, tool.")
++    if order not in ("asc", "desc"):
++        raise validation_field("order", "order must be 'asc' or 'desc'.")
++
++    if user["role"] == "member":
++        if member_id is not None and member_id != user["id"]:
++            raise ApiError(403, "FORBIDDEN", "Members may only see their own holds.")
++        member_id = user["id"]
++
+     where = ["1 = 1"]
+     params: list[Any] = []
+-    if state:
++    if state is not None:
+         where.append("h.state = ?")
+         params.append(state)
+-    if tool_id:
++    if tool_id is not None:
+         where.append("h.tool_id = ?")
+         params.append(tool_id)
+-    if member_id:
++    if member_id is not None:
+         where.append("h.member_id = ?")
+         params.append(member_id)
+ 
++    where_sql = " AND ".join(where)
++    direction = order.upper()
+     conn = db.connect()
+     try:
+         total = int(conn.execute(
+             f"SELECT COUNT(*) FROM holds h JOIN users u ON u.id = h.member_id "
+-            f"JOIN tools t ON t.id = h.tool_id WHERE {' AND '.join(where)}", params).fetchone()[0])
++            f"JOIN tools t ON t.id = h.tool_id WHERE {where_sql}", params).fetchone()[0])
+         rows = conn.execute(
+             "SELECT h.*, u.name AS member_name, t.name AS tool_name FROM holds h "
+             "JOIN users u ON u.id = h.member_id JOIN tools t ON t.id = h.tool_id "
+-            f"WHERE {' AND '.join(where)} ORDER BY h.created_at DESC, h.id ASC LIMIT ? OFFSET ?",
++            f"WHERE {where_sql} ORDER BY {HOLD_SORTS[sort]} {direction}, h.id ASC LIMIT ? OFFSET ?",
+             [*params, page_size, (page - 1) * page_size],
+         ).fetchall()
+     finally:
+         conn.close()
++
+     total_pages = (total + page_size - 1) // page_size
+     return {
+         "items": [_hold(r) for r in rows], "page": page, "page_size": page_size, "total": total,
+@@ -164,17 +297,48 @@ def list_holds(user: dict, *, state: str | None = None, tool_id: str | None = No
+ 
+ 
+ def create_hold(user: dict, data: dict, idem_key: str | None) -> tuple[dict, int, bool]:
+-    # TODO: idempotency is not wired in yet; the UI sends the header already.
++    key = _require_idempotency_key(idem_key)
+     tool_id = data["tool_id"]
+     quantity = data["quantity"]
+-    note = (data.get("note") or "").strip()
+-    member_id = data.get("member_id") or user["id"]
+-
+-    conn = db.connect()
+-    try:
++    note = _normalise_note(data.get("note"))
++    wanted_member = data.get("member_id")
++
++    if user["role"] == "member":
++        if wanted_member is not None and wanted_member != user["id"]:
++            raise ApiError(403, "FORBIDDEN", "Members may only request holds for themselves.")
++        member_id = user["id"]
++    else:
++        if not wanted_member:
++            raise validation_field("member_id", "Staff must choose a member for the hold.")
++        member_id = wanted_member
++
++    scope = "POST /api/holds"
++    fingerprint = _fingerprint(scope, {"member_id": member_id, "tool_id": tool_id, "quantity": quantity, "note": note})
++
++    with _tx(immediate=True) as conn:
++        replay = _lookup_idempotent(conn, user["id"], scope, key, fingerprint)
++        if replay is not None:
++            body, status = replay
++            return body, status, True
++
++        member = conn.execute("SELECT id FROM users WHERE id = ? AND role = 'member'", (member_id,)).fetchone()
++        if member is None:
++            raise ApiError(404, "MEMBER_NOT_FOUND", "No member exists with that id.")
+         tool = _fetch_tool(conn, tool_id)
+         if tool is None:
+             raise ApiError(404, "TOOL_NOT_FOUND", "No tool exists with that id.")
++        if tool["status"] != "active":
++            raise ApiError(409, "TOOL_RETIRED", "This tool is retired and cannot be requested.")
++        if quantity > tool["copies_total"]:
++            raise validation_field("quantity", "A hold cannot exceed the total copies held for this tool.")
++
++        existing = conn.execute(
++            "SELECT id FROM holds WHERE member_id = ? AND tool_id = ? AND state IN ('requested', 'approved', 'issued')",
++            (member_id, tool_id),
++        ).fetchone()
++        if existing is not None:
++            raise ApiError(409, "ALREADY_ACTIVE", "This member already has an open hold for that tool.",
++                           details={"hold_id": existing["id"]})
+ 
+         conn.execute("UPDATE counters SET value = value + 1 WHERE name = 'hold_seq'")
+         seq = int(conn.execute("SELECT value FROM counters WHERE name = 'hold_seq'").fetchone()[0])
+@@ -185,86 +349,140 @@ def create_hold(user: dict, data: dict, idem_key: str | None) -> tuple[dict, int
+             "VALUES (?, ?, ?, ?, 'requested', ?, 1, ?, ?)",
+             (hold_id, member_id, tool_id, quantity, note, now, now),
+         )
+-        return {"hold": _fetch_hold(conn, hold_id), "tool": _fetch_tool(conn, tool_id)}, 201, False
+-    finally:
+-        conn.close()
++        body = {"hold": _fetch_hold(conn, hold_id), "tool": _fetch_tool(conn, tool_id)}
++        _store_idempotent(conn, user["id"], scope, key, fingerprint, 201, body)
++        return body, 201, False
+ 
+ 
+ def approve_hold(user: dict, hold_id: str, data: dict) -> dict:
+-    conn = db.connect()
+-    try:
++    if user["role"] != "staff":
++        raise ApiError(403, "FORBIDDEN", "Only library staff can approve holds.")
++    expected = data["expected_version"]
++
++    with _tx(immediate=True) as conn:
+         hold = _fetch_hold(conn, hold_id)
+         if hold is None:
+             raise ApiError(404, "HOLD_NOT_FOUND", "No hold exists with that id.")
++        _check_version(hold, expected)
++        if hold["state"] != "requested":
++            raise _invalid_transition(hold, "approve")
+         tool = _fetch_tool(conn, hold["tool_id"])
+-        # Rough capacity guard from the paper ledger: counts loans and repairs, forgets reservations.
+-        if tool["copies_total"] - tool["copies_on_loan"] - tool["copies_in_repair"] < hold["quantity"]:
++        if tool["status"] != "active":
++            raise ApiError(409, "TOOL_RETIRED", "This tool is retired and cannot be approved.")
++        if tool["copies_available"] < hold["quantity"]:
+             raise ApiError(409, "INSUFFICIENT_COPIES", "There are not enough free copies to approve this hold.",
+                            details={"available": tool["copies_available"], "requested": hold["quantity"]})
+         now = db.utcnow()
+-        conn.execute(
+-            "UPDATE holds SET state = 'approved', approved_by = ?, approved_at = ?, updated_at = ? WHERE id = ?",
+-            (user["id"], now, now, hold_id),
++        changed = conn.execute(
++            "UPDATE holds SET state = 'approved', version = version + 1, approved_by = ?, approved_at = ?, "
++            "updated_at = ? WHERE id = ? AND version = ? AND state = 'requested'",
++            (user["id"], now, now, hold_id, expected),
+         )
++        if changed.rowcount != 1:
++            raise _version_conflict(_fetch_hold(conn, hold_id))
+         conn.execute("UPDATE tools SET copies_reserved = copies_reserved + ? WHERE id = ?",
+                      (hold["quantity"], hold["tool_id"]))
+         return {"hold": _fetch_hold(conn, hold_id), "tool": _fetch_tool(conn, hold["tool_id"])}
+-    finally:
+-        conn.close()
+ 
+ 
+ def issue_hold(user: dict, hold_id: str, data: dict, idem_key: str | None) -> tuple[dict, int, bool]:
+-    conn = db.connect()
+-    try:
++    if user["role"] != "staff":
++        raise ApiError(403, "FORBIDDEN", "Only library staff can issue holds.")
++    key = _require_idempotency_key(idem_key)
++    expected = data["expected_version"]
++    scope = f"POST /api/holds/{hold_id}/issue"
++    fingerprint = _fingerprint(scope, {"expected_version": expected})
++
++    with _tx(immediate=True) as conn:
++        replay = _lookup_idempotent(conn, user["id"], scope, key, fingerprint)
++        if replay is not None:
++            body, status = replay
++            return body, status, True
++
+         hold = _fetch_hold(conn, hold_id)
+         if hold is None:
+             raise ApiError(404, "HOLD_NOT_FOUND", "No hold exists with that id.")
++        _check_version(hold, expected)
++        if hold["state"] != "approved":
++            raise _invalid_transition(hold, "issue")
++        tool = _fetch_tool(conn, hold["tool_id"])
+         now = db.utcnow()
+-        conn.execute(
+-            "UPDATE holds SET state = 'issued', issued_at = ?, updated_at = ? WHERE id = ?",
+-            (now, now, hold_id),
++        changed = conn.execute(
++            "UPDATE holds SET state = 'issued', version = version + 1, issued_at = ?, updated_at = ? "
++            "WHERE id = ? AND version = ? AND state = 'approved'",
++            (now, now, hold_id, expected),
+         )
+-        conn.execute(
+-            "UPDATE tools SET copies_reserved = copies_reserved - ?, copies_on_loan = copies_on_loan + ? WHERE id = ?",
+-            (hold["quantity"], hold["quantity"], hold["tool_id"]),
++        if changed.rowcount != 1:
++            raise _version_conflict(_fetch_hold(conn, hold_id))
++        moved = conn.execute(
++            "UPDATE tools SET copies_reserved = copies_reserved - ?, copies_on_loan = copies_on_loan + ? "
++            "WHERE id = ? AND copies_reserved >= ?",
++            (hold["quantity"], hold["quantity"], hold["tool_id"], hold["quantity"]),
+         )
+-        return {"hold": _fetch_hold(conn, hold_id), "tool": _fetch_tool(conn, hold["tool_id"])}, 200, False
+-    finally:
+-        conn.close()
++        if moved.rowcount != 1:
++            raise ApiError(409, "RESERVATION_BROKEN", "The reservation for this hold is no longer intact.")
++        body = {"hold": _fetch_hold(conn, hold_id), "tool": _fetch_tool(conn, hold["tool_id"])}
++        _store_idempotent(conn, user["id"], scope, key, fingerprint, 200, body)
++        return body, 200, False
+ 
+ 
+ def return_hold(user: dict, hold_id: str, data: dict) -> dict:
+-    conn = db.connect()
+-    try:
++    if user["role"] != "staff":
++        raise ApiError(403, "FORBIDDEN", "Only library staff can record returns.")
++    expected = data["expected_version"]
++    condition = data["condition"]
++
++    with _tx(immediate=True) as conn:
+         hold = _fetch_hold(conn, hold_id)
+         if hold is None:
+             raise ApiError(404, "HOLD_NOT_FOUND", "No hold exists with that id.")
++        _check_version(hold, expected)
++        if hold["state"] != "issued":
++            raise _invalid_transition(hold, "return")
+         now = db.utcnow()
+-        conn.execute(
+-            "UPDATE holds SET state = 'returned', returned_at = ?, returned_condition = 'good', updated_at = ? "
+-            "WHERE id = ?",
+-            (now, now, hold_id),
++        changed = conn.execute(
++            "UPDATE holds SET state = 'returned', version = version + 1, returned_at = ?, "
++            "returned_condition = ?, updated_at = ? WHERE id = ? AND version = ? AND state = 'issued'",
++            (now, condition, now, hold_id, expected),
+         )
+-        conn.execute("UPDATE tools SET copies_on_loan = copies_on_loan - ? WHERE id = ?",
+-                     (hold["quantity"], hold["tool_id"]))
++        if changed.rowcount != 1:
++            raise _version_conflict(_fetch_hold(conn, hold_id))
++        repair = hold["quantity"] if condition == "damaged" else 0
++        moved = conn.execute(
++            "UPDATE tools SET copies_on_loan = copies_on_loan - ?, copies_in_repair = copies_in_repair + ? "
++            "WHERE id = ? AND copies_on_loan >= ?",
++            (hold["quantity"], repair, hold["tool_id"], hold["quantity"]),
++        )
++        if moved.rowcount != 1:
++            raise ApiError(409, "LOAN_COUNTER_BROKEN", "The loan counter for this tool is no longer intact.")
+         return {"hold": _fetch_hold(conn, hold_id), "tool": _fetch_tool(conn, hold["tool_id"])}
+-    finally:
+-        conn.close()
+ 
+ 
+ def cancel_hold(user: dict, hold_id: str, data: dict) -> dict:
+-    conn = db.connect()
+-    try:
++    expected = data["expected_version"]
++
++    with _tx(immediate=True) as conn:
+         hold = _fetch_hold(conn, hold_id)
+         if hold is None:
+             raise ApiError(404, "HOLD_NOT_FOUND", "No hold exists with that id.")
++        if user["role"] == "member" and hold["member_id"] != user["id"]:
++            raise ApiError(403, "FORBIDDEN", "Members may only cancel their own holds.")
++        _check_version(hold, expected)
++        if hold["state"] not in ("requested", "approved"):
++            raise _invalid_transition(hold, "cancel")
+         now = db.utcnow()
+-        conn.execute(
+-            "UPDATE holds SET state = 'cancelled', cancelled_by = ?, cancelled_at = ?, updated_at = ? WHERE id = ?",
+-            (user["id"], now, now, hold_id),
++        changed = conn.execute(
++            "UPDATE holds SET state = 'cancelled', version = version + 1, cancelled_by = ?, cancelled_at = ?, "
++            "updated_at = ? WHERE id = ? AND version = ? AND state IN ('requested', 'approved')",
++            (user["id"], now, now, hold_id, expected),
+         )
+-        conn.execute("UPDATE tools SET copies_reserved = copies_reserved - ? WHERE id = ?",
+-                     (hold["quantity"], hold["tool_id"]))
++        if changed.rowcount != 1:
++            raise _version_conflict(_fetch_hold(conn, hold_id))
++        if hold["state"] == "approved":
++            back = conn.execute(
++                "UPDATE tools SET copies_reserved = copies_reserved - ? WHERE id = ? AND copies_reserved >= ?",
++                (hold["quantity"], hold["tool_id"], hold["quantity"]),
++            )
++            if back.rowcount != 1:
++                raise ApiError(409, "RESERVATION_BROKEN", "The reservation for this hold is no longer intact.")
+         return {"hold": _fetch_hold(conn, hold_id), "tool": _fetch_tool(conn, hold["tool_id"])}
+-    finally:
+-        conn.close()
+diff --git a/backend/main.py b/backend/main.py
+index b45ce19..af8d683 100644
+--- a/backend/main.py
++++ b/backend/main.py
+@@ -37,6 +37,35 @@ async def api_error_handler(_request, exc: ApiError):
+     return JSONResponse(status_code=exc.status, content=exc.to_dict())
+ 
+ 
++@app.exception_handler(RequestValidationError)
++async def validation_error_handler(_request, exc: RequestValidationError):
++    fields = []
++    for item in exc.errors():
++        loc = item.get("loc", ())
++        # Drop the leading "body"/"query"/"path" loc marker; keep the field path.
++        parts = [str(p) for p in loc[1:]] if len(loc) > 1 else [str(p) for p in loc]
++        fields.append({"field": ".".join(parts) or "request", "message": str(item.get("msg", "Invalid value."))})
++    return JSONResponse(status_code=422, content={
++        "error": {"code": "VALIDATION_ERROR", "message": "The request is not valid.", "fields": fields}
++    })
++
++
++@app.exception_handler(StarletteHTTPException)
++async def http_error_handler(_request, exc: StarletteHTTPException):
++    codes = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED", 400: "BAD_REQUEST"}
++    return JSONResponse(status_code=exc.status_code, content={
++        "error": {"code": codes.get(exc.status_code, "HTTP_ERROR"), "message": str(exc.detail)}
++    })
++
++
++@app.exception_handler(Exception)
++async def unexpected_error_handler(_request, exc: Exception):
++    log.exception("Unhandled error: %s", type(exc).__name__)
++    return JSONResponse(status_code=500, content={
++        "error": {"code": "INTERNAL_ERROR", "message": "Unexpected server error."}
++    })
++
++
+ @app.middleware("http")
+ async def no_store_api(request, call_next):
+     response = await call_next(request)
+diff --git a/web/src/App.jsx b/web/src/App.jsx
+index 1538a21..eb2296e 100644
+--- a/web/src/App.jsx
++++ b/web/src/App.jsx
+@@ -173,26 +173,37 @@ function Desk({ me, onSignOut }) {
+   const toolSeq = useRef(0);
+ 
+   useEffect(() => {
+-    // One fetch per keystroke — the newest response wins (we hope).
++    const handle = setTimeout(() => setSearchTerm(searchInput.trim()), 180);
++    return () => clearTimeout(handle);
++  }, [searchInput]);
++
++  useEffect(() => {
++    const controller = new AbortController();
++    const seq = ++toolSeq.current;
+     setToolsLoading(true);
+     api.listTools({
+-      search: searchInput.trim(),
++      search: searchTerm,
+       category,
+       available: availableOnly ? true : null,
+       sort: toolSort,
+       order: toolOrder,
+       page: toolPage,
+       page_size: TOOL_PAGE_SIZE,
+-    })
++    }, controller.signal)
+       .then((data) => {
++        if (seq !== toolSeq.current) return;
+         setToolData(data);
+         setToolsError('');
+       })
+       .catch((error) => {
++        if (error.name === 'AbortError' || seq !== toolSeq.current) return;
+         setToolsError(error.message || 'Could not load the catalogue.');
+       })
+-      .finally(() => setToolsLoading(false));
+-  }, [searchInput, category, availableOnly, toolSort, toolOrder, toolPage, toolsNonce]);
++      .finally(() => {
++        if (seq === toolSeq.current) setToolsLoading(false);
++      });
++    return () => controller.abort();
++  }, [searchTerm, category, availableOnly, toolSort, toolOrder, toolPage, toolsNonce]);
+ 
+   useEffect(() => {
+     if (toolData && toolPage > 1 && toolPage > Math.max(1, toolData.total_pages)) {
+@@ -285,10 +296,22 @@ function Desk({ me, onSignOut }) {
+         ...prev,
+         items: prev.items.map((item) => (item.id === result.hold.id ? result.hold : item)),
+       } : prev));
++      applyToolUpdate(result.tool);
+       setNotice(`${ACTION_LABEL[kind]} ${hold.id}.`);
++      await loadHolds();
+     } catch (error) {
+-      // Keep the optimistic row on screen; the banner explains what went wrong.
+-      setActionError(error.message || 'The action failed.');
++      // Roll the optimistic change back, then reload both panels from the server.
++      setHoldData((prev) => (prev ? {
++        ...prev,
++        items: prev.items.map((item) => (item.id === hold.id ? hold : item)),
++      } : prev));
++      if (error.code === 'VERSION_CONFLICT') {
++        setConflictNotice('That hold changed on another desk. The latest state has been loaded — review it before trying again.');
++      } else {
++        setActionError(error.message || 'The action failed.');
++      }
++      reloadTools();
++      await loadHolds();
+     } finally {
+       setBusyHold(null);
+     }
+@@ -340,19 +363,26 @@ function Desk({ me, onSignOut }) {
+   }
+ 
+   async function sendHold(payload, key) {
+-    // TODO: mint the key once per intent, not once per click.
+-    const attemptKey = makeKey('hold');
+     setFormBusy(true);
+     setFormError('');
+     try {
+-      const result = await api.createHold(payload, attemptKey);
++      const result = await api.createHold(payload, key);
+       setFormTool(null);
+       setPendingRetry(null);
++      setIntentKey(makeKey('hold'));
+       setFormBusy(false);
+       setNotice(`Hold ${result.hold.id} requested for ${result.hold.member_name}.`);
++      await loadHolds();
+     } catch (error) {
+       setFormBusy(false);
+-      setFormError(error.message || 'Could not create the hold.');
++      if (error.isNetworkError) {
++        // Keep the exact key and payload: the server may already have committed.
++        setPendingRetry({ payload, key });
++        setFormError('The request may have reached the desk. Retry safely — the same request key will be reused.');
++      } else {
++        setPendingRetry(null);
++        setFormError(error.message || 'Could not create the hold.');
++      }
+     }
+   }
+ 

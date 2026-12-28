@@ -1,0 +1,232 @@
+
+===== API acceptance suite (pytest, 34 tests) (exit 1, 54532 ms) =====
+.FF.FFFFFFFF.F.FFFFFFFFFFFFFFFFFFF                                       [100%]
+================================== FAILURES ===================================
+________________ test_a02_query_validation_uses_error_envelope ________________
+tests\test_api.py:62: in test_a02_query_validation_uses_error_envelope
+    assert r.status_code == 422 and error_code(r) == "VALIDATION_ERROR", r.text
+E   AssertionError: {"detail":[{"type":"greater_than_equal","loc":["query","page"],"msg":"Input should be greater than or equal to 1","input":"0","ctx":{"ge":1}}]}
+E   assert (422 == 422 and None == 'VALIDATION_ERROR')
+E    +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+E    +  and   None = error_code(<Response [422 Unprocessable Entity]>)
+________________ test_a03_unknown_route_is_a_safe_404_envelope ________________
+tests\test_api.py:95: in test_a03_unknown_route_is_a_safe_404_envelope
+    assert body.get("error", {}).get("code") == "NOT_FOUND"
+E   AssertionError: assert None == 'NOT_FOUND'
+E    +  where None = <built-in method get of dict object at 0x000001B8138BBDC0>('code')
+E    +    where <built-in method get of dict object at 0x000001B8138BBDC0> = {}.get
+E    +      where {} = <built-in method get of dict object at 0x000001B8138BB300>('error', {})
+E    +        where <built-in method get of dict object at 0x000001B8138BB300> = {'detail': 'Not Found'}.get
+____________ test_b01_tools_pagination_meta_and_stable_name_order _____________
+tests\test_api.py:123: in test_b01_tools_pagination_meta_and_stable_name_order
+    assert data["total"] == 14 and data["total_pages"] == 3
+E   assert (5 == 14)
+_____________ test_b02_available_filter_happens_before_pagination _____________
+tests\test_api.py:141: in test_b02_available_filter_happens_before_pagination
+    assert first["total"] == 13 and first["total_pages"] == 3 and len(first["items"]) == 5
+E   assert (5 == 13)
+_______________ test_b03_category_status_filters_and_total_sort _______________
+tests\test_api.py:173: in test_b03_category_status_filters_and_total_sort
+    data = r.json()
+..\.venv\Lib\site-packages\httpx\_models.py:832: in json
+    return jsonlib.loads(self.content, **kwargs)
+C:\Users\ZhangXu\AppData\Local\Programs\Python\Python312\Lib\json\__init__.py:346: in loads
+    return _default_decoder.decode(s)
+C:\Users\ZhangXu\AppData\Local\Programs\Python\Python312\Lib\json\decoder.py:337: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+C:\Users\ZhangXu\AppData\Local\Programs\Python\Python312\Lib\json\decoder.py:355: in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+E   json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+_____________ test_b04_sort_by_available_copies_with_id_tiebreak ______________
+tests\test_api.py:188: in test_b04_sort_by_available_copies_with_id_tiebreak
+    assert r.status_code == 200, r.text
+E   AssertionError: Internal Server Error
+E   assert 500 == 200
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+________________ test_b05_search_is_case_insensitive_and_trims ________________
+tests\test_api.py:214: in test_b05_search_is_case_insensitive_and_trims
+    assert data["total"] == 1
+E   assert 0 == 1
+___________________ test_b06_search_escapes_like_wildcards ____________________
+tests\test_api.py:226: in test_b06_search_escapes_like_wildcards
+    assert r.json()["total"] == 0, f"search {term!r} should match nothing literally, got {r.json()['items']}"
+E   AssertionError: search '%' should match nothing literally, got [{'id': 'TL-012', 'name': 'Bench grinder', 'category': 'Workshop', 'copies_total': 2, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-001', 'name': 'Cordless drill kit', 'category': 'Power tools', 'copies_total': 4, 'copies_on_loan': 1, 'copies_in_repair': 0, 'copies_reserved': 1, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-009', 'name': 'Drywall lift', 'category': 'Home', 'copies_total': 1, 'copies_on_loan': 1, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 0, 'status': 'active'}, {'id': 'TL-003', 'name': 'Floor jack (2 tonne)', 'category': 'Automotive', 'copies_total': 2, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 1, 'copies_available': 1, 'status': 'active'}, {'id': 'TL-011', 'name': 'Laser distance meter', 'category': 'Measuring', 'copies_total': 4, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 4, 'status': 'active'}, {'id': 'TL-007', 'name': 'Lawn aerator', 'category': 'Garden', 'copies_total': 2, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-006', 'name': 'Manual tile cutter', 'category': 'Home', 'copies_total': 2, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-014', 'name': 'Pipe cutter', 'category': 'Automotive', 'copies_total': 2, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-008', 'name': 'Pressure washer', 'category': 'Garden', 'copies_total': 1, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 1, 'status': 'active'}, {'id': 'TL-002', 'name': 'Random orbital sander', 'category': 'Power tools', 'copies_total': 3, 'copies_on_loan': 0, 'copies_in_repair': 1, 'copies_reserved': 0, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-013', 'name': 'Reciprocating saw', 'category': 'Power tools', 'copies_total': 2, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-010', 'name': 'Rotary belt seamer', 'category': 'Workshop', 'copies_total': 3, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 3, 'status': 'retired'}, {'id': 'TL-004', 'name': 'Torque wrench set', 'category': 'Automotive', 'copies_total': 3, 'copies_on_loan': 1, 'copies_in_repair': 0, 'copies_reserved': 0, 'copies_available': 2, 'status': 'active'}, {'id': 'TL-005', 'name': 'Wallpaper steamer', 'category': 'Home', 'copies_total': 2, 'copies_on_loan': 0, 'copies_in_repair': 0, 'copies_reserved': 1, 'copies_available': 1, 'status': 'active'}]
+E   assert 14 == 0
+____________ test_b07_page_beyond_the_last_is_empty_but_consistent ____________
+tests\test_api.py:238: in test_b07_page_beyond_the_last_is_empty_but_consistent
+    assert data["total"] == 14 and data["total_pages"] == 3
+E   assert (0 == 14)
+__________________ test_c01_members_only_see_their_own_holds __________________
+tests\test_api.py:256: in test_c01_members_only_see_their_own_holds
+    assert data["total"] == len(ids)
+E   AssertionError: assert 10 == 4
+E    +  where 4 = len({'H-1001', 'H-1004', 'H-1006', 'H-1010'})
+____________ test_c03_holds_sort_updated_and_tool_with_stable_ties ____________
+tests\test_api.py:293: in test_c03_holds_sort_updated_and_tool_with_stable_ties
+    assert [h["id"] for h in r.json()["items"]] == [
+E   AssertionError: assert ['H-1009', 'H...'H-1002', ...] == ['H-1010', 'H...'H-1003', ...]
+E     
+E     At index 0 diff: 'H-1009' != 'H-1010'
+E     Use -v to get more diff
+_________________ test_d01_create_validation_and_retired_tool _________________
+tests\test_api.py:335: in test_d01_create_validation_and_retired_tool
+    assert r.status_code == 403 and error_code(r) == "FORBIDDEN"
+E   assert (201 == 403)
+E    +  where 201 = <Response [201 Created]>.status_code
+____________________ test_d02_note_is_trimmed_and_bounded _____________________
+tests\test_api.py:365: in test_d02_note_is_trimmed_and_bounded
+    assert r.status_code == 422 and error_code(r) == "VALIDATION_ERROR"
+E   assert (201 == 422)
+E    +  where 201 = <Response [201 Created]>.status_code
+_______ test_d03_active_hold_uniqueness_and_failed_key_is_not_consumed ________
+tests\test_api.py:376: in test_d03_active_hold_uniqueness_and_failed_key_is_not_consumed
+    assert r.status_code == 409 and error_code(r) == "ALREADY_ACTIVE"
+E   assert (201 == 409)
+E    +  where 201 = <Response [201 Created]>.status_code
+______________ test_d04_idempotent_replay_same_body_and_mismatch ______________
+tests\test_api.py:409: in test_d04_idempotent_replay_same_body_and_mismatch
+    assert r2.status_code == 201 and _replayed(r2.headers)
+E   AssertionError: assert (201 == 201 and False)
+E    +  where 201 = <Response [201 Created]>.status_code
+E    +  and   False = _replayed(Headers({'date': 'Mon, 28 Dec 2026 13:59:57 GMT', 'server': 'uvicorn', 'content-length': '589', 'content-type': 'application/json', 'cache-control': 'no-store'}))
+E    +    where Headers({'date': 'Mon, 28 Dec 2026 13:59:57 GMT', 'server': 'uvicorn', 'content-length': '589', 'content-type': 'application/json', 'cache-control': 'no-store'}) = <Response [201 Created]>.headers
+___________ test_d05_idempotency_key_validation_on_create_and_issue ___________
+tests\test_api.py:428: in test_d05_idempotency_key_validation_on_create_and_issue
+    assert r.status_code == 400 and error_code(r) == "IDEMPOTENCY_KEY_REQUIRED"
+E   assert (201 == 400)
+E    +  where 201 = <Response [201 Created]>.status_code
+_____________ test_d06_concurrent_same_key_create_is_single_hold ______________
+tests\test_api.py:452: in test_d06_concurrent_same_key_create_is_single_hold
+    assert len({r["body"]["hold"]["id"] for r in results}) == 1
+E   AssertionError: assert 2 == 1
+E    +  where 2 = len({'H-1011', 'H-1012'})
+__________ test_d07_concurrent_different_keys_still_one_active_hold ___________
+tests\test_api.py:465: in test_d07_concurrent_different_keys_still_one_active_hold
+    assert sorted(r["status"] for r in results) == [201, 409], results
+E   AssertionError: [{'body': {'hold': {'approved_at': None, 'approved_by': None, 'cancelled_at': None, 'cancelled_by': None, ...}, 'tool'...tent-length': '582', 'content-type': 'application/json', 'date': 'Mon, 28 Dec 2026 14:00:02 GMT', ...}, 'status': 201}]
+E   assert [201, 201] == [201, 409]
+E     
+E     At index 1 diff: 201 != 409
+E     Use -v to get more diff
+_________________________ test_e01_staff_only_actions _________________________
+tests\test_api.py:479: in test_e01_staff_only_actions
+    assert r.status_code == 403 and error_code(r) == "FORBIDDEN"
+E   assert (200 == 403)
+E    +  where 200 = <Response [200 OK]>.status_code
+____________________ test_e02_cancel_ownership_and_release ____________________
+tests\test_api.py:494: in test_e02_cancel_ownership_and_release
+    assert r.status_code == 403 and error_code(r) == "FORBIDDEN"
+E   assert (500 == 403)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+_____________ test_e03_optimistic_version_conflict_and_increment ______________
+tests\test_api.py:520: in test_e03_optimistic_version_conflict_and_increment
+    assert r.status_code == 409 and error_code(r) == "VERSION_CONFLICT"
+E   assert (200 == 409)
+E    +  where 200 = <Response [200 OK]>.status_code
+_____________ test_e04_invalid_transitions_do_not_corrupt_counts ______________
+tests\test_api.py:544: in test_e04_invalid_transitions_do_not_corrupt_counts
+    assert r.status_code == 409 and error_code(r) == "INVALID_TRANSITION"
+E   assert (500 == 409)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+_________________ test_e05_command_body_validation_envelopes __________________
+tests\test_api.py:568: in test_e05_command_body_validation_envelopes
+    assert r.status_code == 422 and error_code(r) == "VALIDATION_ERROR"
+E   AssertionError: assert (422 == 422 and None == 'VALIDATION_ERROR')
+E    +  where 422 = <Response [422 Unprocessable Entity]>.status_code
+E    +  and   None = error_code(<Response [422 Unprocessable Entity]>)
+__________ test_e06_approve_refuses_when_reservations_leave_too_few ___________
+tests\test_api.py:596: in test_e06_approve_refuses_when_reservations_leave_too_few
+    assert r.status_code == 409 and error_code(r) == "INSUFFICIENT_COPIES", r.text
+E   AssertionError: Internal Server Error
+E   assert (500 == 409)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+______________________ test_e07_last_free_copy_boundary _______________________
+tests\test_api.py:620: in test_e07_last_free_copy_boundary
+    assert r.status_code == 409 and error_code(r) == "INSUFFICIENT_COPIES"
+E   assert (500 == 409)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+________________ test_e08_full_lifecycle_versions_and_counters ________________
+tests\test_api.py:637: in test_e08_full_lifecycle_versions_and_counters
+    assert hold["state"] == "approved" and hold["version"] == 2
+E   AssertionError: assert ('approved' == 'approved'
+E     
+E       approved and 1 == 2)
+______________ test_e09_damaged_return_moves_copies_into_repair _______________
+tests\test_api.py:679: in test_e09_damaged_return_moves_copies_into_repair
+    assert hold["state"] == "returned" and hold["returned_condition"] == "damaged"
+E   AssertionError: assert ('returned' == 'returned'
+E     
+E       returned and 'good' == 'damaged'
+E     
+E     - damaged
+E     + good)
+_______________ test_e10_issue_idempotency_replay_and_mismatch ________________
+tests\test_api.py:703: in test_e10_issue_idempotency_replay_and_mismatch
+    assert r2.status_code == 200 and _replayed(r2.headers)
+E   assert (500 == 200)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+______________ test_e11_concurrent_issue_same_hold_only_one_wins ______________
+tests\test_api.py:726: in test_e11_concurrent_issue_same_hold_only_one_wins
+    assert sorted(r["status"] for r in results) == [200, 409], results
+E   AssertionError: [{'body': {'raw': 'Internal Server Error'}, 'headers': {'content-length': '21', 'content-type': 'text/plain; charset=u...tent-length': '613', 'content-type': 'application/json', 'date': 'Mon, 28 Dec 2026 14:00:20 GMT', ...}, 'status': 200}]
+E   assert [200, 500] == [200, 409]
+E     
+E     At index 1 diff: 500 != 409
+E     Use -v to get more diff
+___________ test_e12_concurrent_approvals_never_oversell_last_copy ____________
+tests\test_api.py:747: in test_e12_concurrent_approvals_never_oversell_last_copy
+    assert sorted(r["status"] for r in results) == [200, 409], results
+E   AssertionError: [{'body': {'raw': 'Internal Server Error'}, 'headers': {'content-length': '21', 'content-type': 'text/plain; charset=u...tent-length': '597', 'content-type': 'application/json', 'date': 'Mon, 28 Dec 2026 14:00:22 GMT', ...}, 'status': 200}]
+E   assert [200, 500] == [200, 409]
+E     
+E     At index 1 diff: 500 != 409
+E     Use -v to get more diff
+- generated xml file: C:\Users\ZhangXu\Documents\deepseek-harness\default-workspace\b2_20261228_pm\18781\alder-run-hbhvt7g2\api.xml -
+=========================== short test summary info ===========================
+FAILED tests/test_api.py::test_a02_query_validation_uses_error_envelope - Ass...
+FAILED tests/test_api.py::test_a03_unknown_route_is_a_safe_404_envelope - Ass...
+FAILED tests/test_api.py::test_b01_tools_pagination_meta_and_stable_name_order
+FAILED tests/test_api.py::test_b02_available_filter_happens_before_pagination
+FAILED tests/test_api.py::test_b03_category_status_filters_and_total_sort - j...
+FAILED tests/test_api.py::test_b04_sort_by_available_copies_with_id_tiebreak
+FAILED tests/test_api.py::test_b05_search_is_case_insensitive_and_trims - ass...
+FAILED tests/test_api.py::test_b06_search_escapes_like_wildcards - AssertionE...
+FAILED tests/test_api.py::test_b07_page_beyond_the_last_is_empty_but_consistent
+FAILED tests/test_api.py::test_c01_members_only_see_their_own_holds - Asserti...
+FAILED tests/test_api.py::test_c03_holds_sort_updated_and_tool_with_stable_ties
+FAILED tests/test_api.py::test_d01_create_validation_and_retired_tool - asser...
+FAILED tests/test_api.py::test_d02_note_is_trimmed_and_bounded - assert (201 ...
+FAILED tests/test_api.py::test_d03_active_hold_uniqueness_and_failed_key_is_not_consumed
+FAILED tests/test_api.py::test_d04_idempotent_replay_same_body_and_mismatch
+FAILED tests/test_api.py::test_d05_idempotency_key_validation_on_create_and_issue
+FAILED tests/test_api.py::test_d06_concurrent_same_key_create_is_single_hold
+FAILED tests/test_api.py::test_d07_concurrent_different_keys_still_one_active_hold
+FAILED tests/test_api.py::test_e01_staff_only_actions - assert (200 == 403)
+FAILED tests/test_api.py::test_e02_cancel_ownership_and_release - assert (500...
+FAILED tests/test_api.py::test_e03_optimistic_version_conflict_and_increment
+FAILED tests/test_api.py::test_e04_invalid_transitions_do_not_corrupt_counts
+FAILED tests/test_api.py::test_e05_command_body_validation_envelopes - Assert...
+FAILED tests/test_api.py::test_e06_approve_refuses_when_reservations_leave_too_few
+FAILED tests/test_api.py::test_e07_last_free_copy_boundary - assert (500 == 409)
+FAILED tests/test_api.py::test_e08_full_lifecycle_versions_and_counters - Ass...
+FAILED tests/test_api.py::test_e09_damaged_return_moves_copies_into_repair - ...
+FAILED tests/test_api.py::test_e10_issue_idempotency_replay_and_mismatch - as...
+FAILED tests/test_api.py::test_e11_concurrent_issue_same_hold_only_one_wins
+FAILED tests/test_api.py::test_e12_concurrent_approvals_never_oversell_last_copy
+30 failed, 4 passed in 53.64s
+
+===== UI Chromium suite (playwright-core, 6 checks) (exit 1, 47668 ms) =====
+FAIL UI01 login, catalogue paging, search and seeded queue render (11837 ms) — locator.click: Timeout 10000ms exceeded.
+FAIL UI02 a created hold appears in the open queue without reload (8654 ms) — timed out after 7000 ms waiting for new hold H-1011 in the holds table
+FAIL UI03 cancelling an approved hold refreshes catalogue availability without reload (7638 ms) — timed out after 6000 ms waiting for TL-001 free count rises to 3 without reload
+FAIL UI04 stale-desk optimistic approval rolls back on VERSION_CONFLICT (8915 ms) — timed out after 7000 ms waiting for conflict banner on desk B
+FAIL UI05 lost acknowledgement retry reuses one Idempotency-Key (5717 ms) — locator.waitFor: Timeout 4000ms exceeded.
+FAIL UI06 out-of-order search response cannot overwrite newest query (3848 ms) — stale search response overwrote the latest query: ["Laser distance meter","Lawn aerator"]
+UI 0/6 passed in 47164 ms; allOk=false
+
+===== candidate legacy smoke suite (optional, not part of the gate) (exit 0, 2947 ms) =====
+....                                                                     [100%]
+4 passed in 2.04s
+
+===== SUMMARY =====
+[FAIL] initial: 4/40 passed (API 4/34, UI 0/6), failed ids: A02, A03, B01, B02, B03, B04, B05, B06, B07, C01, C03, D01, D02, D03, D04, D05, D06, D07, E01, E02, E03, E04, E05, E06, E07, E08, E09, E10, E11, E12, UI01, UI02, UI03, UI04, UI05, UI06

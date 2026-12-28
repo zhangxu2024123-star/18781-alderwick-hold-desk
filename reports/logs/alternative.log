@@ -1,0 +1,21 @@
+
+===== API acceptance suite (pytest, 34 tests) (exit 0, 53000 ms) =====
+..................................                                       [100%]
+- generated xml file: C:\Users\ZhangXu\Documents\deepseek-harness\default-workspace\b2_20261228_pm\18781\alder-run-sobnycb5\api.xml -
+34 passed in 52.10s
+
+===== UI Chromium suite (playwright-core, 6 checks) (exit 0, 14602 ms) =====
+PASS UI01 login, catalogue paging, search and seeded queue render (2200 ms)
+PASS UI02 a created hold appears in the open queue without reload (1678 ms)
+PASS UI03 cancelling an approved hold refreshes catalogue availability without reload (1661 ms)
+PASS UI04 stale-desk optimistic approval rolls back on VERSION_CONFLICT (2064 ms)
+PASS UI05 lost acknowledgement retry reuses one Idempotency-Key (1796 ms)
+PASS UI06 out-of-order search response cannot overwrite newest query (4156 ms)
+UI 6/6 passed in 14058 ms; allOk=true
+
+===== candidate legacy smoke suite (optional, not part of the gate) (exit 0, 3041 ms) =====
+....                                                                     [100%]
+4 passed in 2.15s
+
+===== SUMMARY =====
+[PASS] alternative: 40/40 passed (API 34/34, UI 6/6), failed ids: —

@@ -1,0 +1,41 @@
+
+===== API acceptance suite (pytest, 34 tests) (exit 1, 52128 ms) =====
+...........................FF....F                                       [100%]
+================================== FAILURES ===================================
+__________ test_e06_approve_refuses_when_reservations_leave_too_few ___________
+tests\test_api.py:596: in test_e06_approve_refuses_when_reservations_leave_too_few
+    assert r.status_code == 409 and error_code(r) == "INSUFFICIENT_COPIES", r.text
+E   AssertionError: {"error":{"code":"INTERNAL_ERROR","message":"Unexpected server error."}}
+E   assert (500 == 409)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+______________________ test_e07_last_free_copy_boundary _______________________
+tests\test_api.py:620: in test_e07_last_free_copy_boundary
+    assert r.status_code == 409 and error_code(r) == "INSUFFICIENT_COPIES"
+E   assert (500 == 409)
+E    +  where 500 = <Response [500 Internal Server Error]>.status_code
+___________ test_e12_concurrent_approvals_never_oversell_last_copy ____________
+tests\test_api.py:747: in test_e12_concurrent_approvals_never_oversell_last_copy
+    assert sorted(r["status"] for r in results) == [200, 409], results
+E   AssertionError: [{'body': {'error': {'code': 'INTERNAL_ERROR', 'message': 'Unexpected server error.'}}, 'headers': {'content-length': ...tent-length': '597', 'content-type': 'application/json', 'date': 'Mon, 28 Dec 2026 14:08:51 GMT', ...}, 'status': 200}]
+E   assert [200, 500] == [200, 409]
+E     
+E     At index 1 diff: 500 != 409
+E     Use -v to get more diff
+- generated xml file: C:\Users\ZhangXu\Documents\deepseek-harness\default-workspace\b2_20261228_pm\18781\verifier\alder-run-019gfeuf\api.xml -
+=========================== short test summary info ===========================
+FAILED tests/test_api.py::test_e06_approve_refuses_when_reservations_leave_too_few
+FAILED tests/test_api.py::test_e07_last_free_copy_boundary - assert (500 == 409)
+FAILED tests/test_api.py::test_e12_concurrent_approvals_never_oversell_last_copy
+3 failed, 31 passed in 51.38s
+
+===== UI Chromium suite (playwright-core, 6 checks) (exit 0, 14792 ms) =====
+PASS UI01 login, catalogue paging, search and seeded queue render (2394 ms)
+PASS UI02 a created hold appears in the open queue without reload (1602 ms)
+PASS UI03 cancelling an approved hold refreshes catalogue availability without reload (1653 ms)
+PASS UI04 stale-desk optimistic approval rolls back on VERSION_CONFLICT (2056 ms)
+PASS UI05 lost acknowledgement retry reuses one Idempotency-Key (1895 ms)
+PASS UI06 out-of-order search response cannot overwrite newest query (4108 ms)
+UI 6/6 passed in 14272 ms; allOk=true
+
+===== SUMMARY =====
+[FAIL] capacity-blind: 37/40 passed (API 31/34, UI 6/6), failed ids: E06, E07, E12

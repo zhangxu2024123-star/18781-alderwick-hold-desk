@@ -1,0 +1,46 @@
+
+===== API acceptance suite (pytest, 34 tests) (exit 1, 52562 ms) =====
+.................FF.F..........F..                                       [100%]
+================================== FAILURES ===================================
+_______ test_d03_active_hold_uniqueness_and_failed_key_is_not_consumed ________
+tests\test_api.py:391: in test_d03_active_hold_uniqueness_and_failed_key_is_not_consumed
+    assert r.status_code == 201 and _replayed(r.headers)
+E   assert (409 == 201)
+E    +  where 409 = <Response [409 Conflict]>.status_code
+______________ test_d04_idempotent_replay_same_body_and_mismatch ______________
+tests\test_api.py:409: in test_d04_idempotent_replay_same_body_and_mismatch
+    assert r2.status_code == 201 and _replayed(r2.headers)
+E   assert (409 == 201)
+E    +  where 409 = <Response [409 Conflict]>.status_code
+_____________ test_d06_concurrent_same_key_create_is_single_hold ______________
+tests\test_api.py:451: in test_d06_concurrent_same_key_create_is_single_hold
+    assert [r["status"] for r in results] == [201, 201], results
+E   AssertionError: [{'body': {'hold': {'approved_at': None, 'approved_by': None, 'cancelled_at': None, 'cancelled_by': None, ...}, 'tool'...tent-length': '130', 'content-type': 'application/json', 'date': 'Mon, 28 Dec 2026 14:07:15 GMT', ...}, 'status': 409}]
+E   assert [201, 409] == [201, 201]
+E     
+E     At index 1 diff: 409 != 201
+E     Use -v to get more diff
+_______________ test_e10_issue_idempotency_replay_and_mismatch ________________
+tests\test_api.py:703: in test_e10_issue_idempotency_replay_and_mismatch
+    assert r2.status_code == 200 and _replayed(r2.headers)
+E   assert (409 == 200)
+E    +  where 409 = <Response [409 Conflict]>.status_code
+- generated xml file: C:\Users\ZhangXu\Documents\deepseek-harness\default-workspace\b2_20261228_pm\18781\verifier\alder-run-p8_sos2f\api.xml -
+=========================== short test summary info ===========================
+FAILED tests/test_api.py::test_d03_active_hold_uniqueness_and_failed_key_is_not_consumed
+FAILED tests/test_api.py::test_d04_idempotent_replay_same_body_and_mismatch
+FAILED tests/test_api.py::test_d06_concurrent_same_key_create_is_single_hold
+FAILED tests/test_api.py::test_e10_issue_idempotency_replay_and_mismatch - as...
+4 failed, 30 passed in 51.82s
+
+===== UI Chromium suite (playwright-core, 6 checks) (exit 1, 22836 ms) =====
+PASS UI01 login, catalogue paging, search and seeded queue render (2353 ms)
+PASS UI02 a created hold appears in the open queue without reload (1610 ms)
+PASS UI03 cancelling an approved hold refreshes catalogue availability without reload (1650 ms)
+PASS UI04 stale-desk optimistic approval rolls back on VERSION_CONFLICT (2204 ms)
+FAIL UI05 lost acknowledgement retry reuses one Idempotency-Key (9696 ms) — locator.waitFor: Timeout 8000ms exceeded.
+PASS UI06 out-of-order search response cannot overwrite newest query (4320 ms)
+UI 5/6 passed in 22339 ms; allOk=false
+
+===== SUMMARY =====
+[FAIL] idempotency-blind: 35/40 passed (API 30/34, UI 5/6), failed ids: D03, D04, D06, E10, UI05

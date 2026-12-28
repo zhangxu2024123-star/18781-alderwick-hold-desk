@@ -1,0 +1,13 @@
+{
+  "name": "alderwick-verifier-ui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-Chromium UI acceptance checks for the Alderwick Hold Desk benchmark",
+  "type": "module",
+  "scripts": {
+    "ui": "node ui/run_ui.mjs --workspace ../solution/workspace --python ../.venv/Scripts/python.exe --label reference"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

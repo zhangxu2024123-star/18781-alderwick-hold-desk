@@ -1,0 +1,105 @@
+{
+  "label": "reference",
+  "workspace": "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\solution\\workspace",
+  "startedAt": "2026-12-28T14:09:56.906Z",
+  "allOk": true,
+  "evaluated": 6,
+  "passed": 6,
+  "failed": 0,
+  "durationMs": 18938,
+  "checks": [
+    {
+      "id": "UI01",
+      "name": "login, catalogue paging, search and seeded queue render",
+      "ok": true,
+      "durationMs": 3223,
+      "error": null,
+      "screenshots": [
+        "01-login.png",
+        "02-catalogue.png",
+        "03-catalogue-search.png"
+      ],
+      "pageErrors": [],
+      "consoleErrors": []
+    },
+    {
+      "id": "UI02",
+      "name": "a created hold appears in the open queue without reload",
+      "ok": true,
+      "durationMs": 2519,
+      "error": null,
+      "screenshots": [
+        "04-hold-created.png"
+      ],
+      "pageErrors": [],
+      "consoleErrors": []
+    },
+    {
+      "id": "UI03",
+      "name": "cancelling an approved hold refreshes catalogue availability without reload",
+      "ok": true,
+      "durationMs": 2340,
+      "error": null,
+      "screenshots": [
+        "05-cancel-refreshes-availability.png"
+      ],
+      "pageErrors": [],
+      "consoleErrors": []
+    },
+    {
+      "id": "UI04",
+      "name": "stale-desk optimistic approval rolls back on VERSION_CONFLICT",
+      "ok": true,
+      "durationMs": 3167,
+      "error": null,
+      "screenshots": [
+        "06-conflict-rollback.png"
+      ],
+      "pageErrors": [],
+      "consoleErrors": []
+    },
+    {
+      "id": "UI05",
+      "name": "lost acknowledgement retry reuses one Idempotency-Key",
+      "ok": true,
+      "durationMs": 2493,
+      "error": null,
+      "screenshots": [
+        "07-lost-response.png",
+        "08-retry-recovered.png"
+      ],
+      "pageErrors": [],
+      "consoleErrors": [],
+      "note": "one intentional ERR_FAILED console line from the dropped acknowledgement"
+    },
+    {
+      "id": "UI06",
+      "name": "out-of-order search response cannot overwrite newest query",
+      "ok": true,
+      "durationMs": 4697,
+      "error": null,
+      "screenshots": [
+        "09-search-latest-wins.png"
+      ],
+      "pageErrors": [],
+      "consoleErrors": []
+    }
+  ],
+  "browser": {
+    "name": "chromium",
+    "executablePath": "C:\\Users\\ZhangXu\\AppData\\Local\\ms-playwright\\chromium-1234\\chrome-win64\\chrome.exe",
+    "version": "151.0.7922.34"
+  },
+  "suiteSize": 6,
+  "screenshots": [
+    "01-login.png",
+    "02-catalogue.png",
+    "03-catalogue-search.png",
+    "04-hold-created.png",
+    "05-cancel-refreshes-availability.png",
+    "06-conflict-rollback.png",
+    "07-lost-response.png",
+    "08-retry-recovered.png",
+    "09-search-latest-wins.png"
+  ]
+}

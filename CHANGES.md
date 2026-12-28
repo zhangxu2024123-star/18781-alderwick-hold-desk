@@ -1,0 +1,95 @@
+# CHANGES — 18781 Alderwick Hold Desk, v1.0 (2026-12-28)
+
+## What was built in this version
+
+- **Original domain**: Alderwick Tool Library — Hold Desk, fictional community tool-lending
+  workflow. 14 tools / 10 seeded holds / 5 demo users; consistent reservations and loans.
+- **Reference app**: FastAPI 0.115 + SQLite (stdlib) + React 18 (esbuild bundle, CSP, no CDN),
+  8 `/api/*` endpoints, built UI served at `/`.
+- **Initial buggy workspace** derived from the reference by injecting real, plausible
+  paper-ledger mistakes: catalogue count/filter/SQL ordering; member visibility; ignores
+  idempotency, active uniqueness, role, ownership, expected_version, state; reservation-
+  ignoring capacity; missing damage accounting; no atomicity; missing error envelopes; four
+  React defects (search race, optimistic non-rollback, stale caches, retry key drift).
+- **Legacy smoke suite** `tests/test_legacy_smoke.py` 4/4 green on initial and reference.
+- **Reference solution** `solution/workspace` + `solution/reference.patch` (source-only diff:
+  `backend/db.py`, `backend/domain.py`, `backend/main.py`, `web/src/App.jsx`; rebuild
+  `web/dist` with `npm run build`).
+- **Verifier** `verifier/run_verifier.py`: 34 independent httpx/uvicorn tests (A4 B7 C4 D7
+  E12) each on a fresh DB + 6 real-Chromium playwright-core checks each on a fresh server;
+  junit XML parsing, combined report JSON, raw log capture, optional legacy smoke.
+- **Variants**: `alternative` (different correct: RLock serialized writes + Python-side
+  catalog/hold filtering-sorting-paging, request-sequence frontend guard, getRandomValues
+  keys, refetch-authoritative counters) → 40/40; `backend-only`; `frontend-only`;
+  `idempotency-blind`; `capacity-blind`.
+- **Evidence**: reports JSON + logs for every candidate; 9 real 1480×1080 PNG screenshots for
+  the reference plus a UI evidence JSON; `reports/SUMMARY.md`; `SHA256SUMS.txt`; zip.
+
+## Authoring history / real issues found and fixed (kept honest)
+
+1. **`pip` network**: default `pypi.org` connect timed out; a `tuna` mirror attempt hung for
+   minutes (killed). `https://mirrors.aliyun.com/pypi/simple/` installed the pinned wheels in
+   ~1 min. The first `pip` child process kept the CPU busy; the job was killed and retried
+   with verbose output (`reports/pip_install.log`).
+2. **UI runner call bug**: first `runCheck` passed `{browser,...}` into UI functions that
+   expected the Playwright `Browser`; all checks failed with "browser.newContext is not a
+   function". Fixed to `fn(browser)` and moved error collection to return values.
+3. **UI state text**: state chips are CSS-uppercased; `innerText` returned `APPROVED`.
+   UI checks now read `textContent().trim().toLowerCase()`.
+4. **UI03 target**: first version approved `H-1003` (TL-002) but TL-002 is not on catalogue
+   page 1 (only 8 of 14 cards), so reading its free count timed out. Switched to cancelling
+   approved `H-1001` (TL-001 on page 1; free count 2 → 3).
+5. **UI demo ids**: buttons are `demo-petra`/`demo-jonas`/`demo-idris`; early checks clicked
+   `demo-member-petra`. Fixed checks.
+6. **Node process would not exit** after Playwright `browser.close()` on this host (a quiet
+   driver handle). `run_ui.mjs` now exits explicitly after writing the JSON.
+7. **Server log PIPE deadlock**: on the initial candidate, unhandled sqlite exceptions print
+   long tracebacks; with `stdout=PIPE` never read, the Windows pipe filled and HTTP requests
+   hung for the client timeout (initial API run took 275 s). The fixture now writes candidate
+   server output to a file; initial API runtime fell to ~52 s (see logs).
+8. **Temp path / ACL quirks** (see ENVIRONMENT §“Host quirks”):
+   - Python `tempfile.gettempdir()` fell back to the CWD (left `alder-verify-*` /
+     `alder-legacy-*` dirs). Runner now creates a `verifier/runtime-<label>-*` dir, sets
+     `TMPDIR/TEMP/TMP` for every child, and removes it.
+   - Chromium launched from a Python→Node child got `EPERM mkdtemp` in `%TEMP%`;
+     `ALDER_RUNTIME_TMP` is handed to `run_ui.mjs`, which points `TEMP/TMP/TMPDIR` there.
+   - Node-created temp dirs under `%TEMP%` were not writable by Python sqlite; the UI runner
+     now asks the same Python interpreter to create the DB temp dir (`mkdtemp`), while Node's
+     own log dir stays in its temp.
+   - Stray `alder-run-*`, `alder-ui-*`, `alder-verify-*`, `alder-ui-db-*`, runtime dirs,
+     `.pytest_cache`, `__pycache__`, `_patch_tmp`, debug PNG/TXT and `verifier/_tmpdir.txt`
+     from earlier probes were removed before packaging; `.gitignore` covers them.
+9. **UI05 lost-response**: route handler uses `route.fetch()` then `route.abort('failed')`;
+   the server has committed before the browser sees a network error. The retry must carry the
+   identical `Idempotency-Key`. A post-failure API check confirms one committed hold before
+   the retry and one after. This is the only network intervention in the UI suite.
+10. **Reference patch**: generated by a temp git repo with `web/dist` and `node_modules`
+    excluded (a minified bundle diff would be unreadable). To materialize a runnable
+    solution from `initial` + patch, run `npm ci && npm run build` in `web/`. The
+    `solution/workspace` already contains the rebuilt `web/dist`.
+11. **`/api/members`** was added (staff only) for the staff hold form's member picker; it is
+    part of the public contract and tested (A04) but was not present in the earliest sketch.
+12. **API tests count**: 34 tests (A=4, B=7, C=4, D=7, E=12) + 6 UI checks = 40 evaluated per
+    candidate. This is the final number in every report and in the docs.
+
+## Final measured numbers
+
+See `reports/SUMMARY.md` for the exact table (including failure ids, durations, timestamps).
+Headlines: reference PASS 40/40, alternative PASS 40/40, initial FAIL 4/40 with legacy smoke
+4/4; backend-only / frontend-only / idempotency-blind / capacity-blind FAIL.
+
+## Known limitations (not hidden)
+
+- Verified only on Windows 10 + Python 3.12 + Node 22 + chromium-1234 (headless). No Docker,
+  no Linux run, no external flagship model playtest, no platform submission from this
+  subagent.
+- Variants were not run with `--legacy`; their reports have `legacy: null` (not part of gate).
+- `initial` UI is 0/6: the initial pagination meta breaks the Next button (UI01); this is a
+  genuine consequence of the initial `total=len(page)` bug, not a test harness failure.
+  Legacy smoke remains 4/4 (it does not exercise pagination meta).
+- The runner's API suite restarts a server for every test (about 52 s), chosen for isolation
+  rather than speed. UI suite ~16 s on reference.
+- Full reports for earlier exploratory runs (`_initial_api_probe.xml`, `_ui_probe.json`, etc.)
+  were removed; only final labelled reports/logs remain.
+- `web/dist` is committed so candidates need not run npm to be graded; a candidate who edits
+  `web/src` must rebuild it — this is stated in TASK/README.

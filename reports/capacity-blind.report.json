@@ -1,0 +1,121 @@
+{
+  "label": "capacity-blind",
+  "workspace": "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\variants\\capacity-blind\\workspace",
+  "verdict": "FAIL",
+  "passed": 37,
+  "failed": 3,
+  "evaluated": 40,
+  "exit": 1,
+  "durationMs": 66946,
+  "startedAt": "2026-12-28T14:09:07Z",
+  "api": {
+    "tests": 34,
+    "passed": 31,
+    "failed": 3,
+    "errors": 0,
+    "skipped": 0,
+    "exit": 1,
+    "failedIds": [
+      "E06",
+      "E07",
+      "E12"
+    ],
+    "failedNames": [
+      "test_e06_approve_refuses_when_reservations_leave_too_few",
+      "test_e07_last_free_copy_boundary",
+      "test_e12_concurrent_approvals_never_oversell_last_copy"
+    ],
+    "timedOut": false,
+    "durationMs": 52128
+  },
+  "ui": {
+    "evaluated": 6,
+    "passed": 6,
+    "failed": 0,
+    "exit": 0,
+    "allOk": true,
+    "failedIds": [],
+    "checks": [
+      {
+        "id": "UI01",
+        "ok": true,
+        "durationMs": 2394,
+        "error": ""
+      },
+      {
+        "id": "UI02",
+        "ok": true,
+        "durationMs": 1602,
+        "error": ""
+      },
+      {
+        "id": "UI03",
+        "ok": true,
+        "durationMs": 1653,
+        "error": ""
+      },
+      {
+        "id": "UI04",
+        "ok": true,
+        "durationMs": 2056,
+        "error": ""
+      },
+      {
+        "id": "UI05",
+        "ok": true,
+        "durationMs": 1895,
+        "error": ""
+      },
+      {
+        "id": "UI06",
+        "ok": true,
+        "durationMs": 4108,
+        "error": ""
+      }
+    ],
+    "browser": {
+      "name": "chromium",
+      "executablePath": "C:\\Users\\ZhangXu\\AppData\\Local\\ms-playwright\\chromium-1234\\chrome-win64\\chrome.exe",
+      "version": "151.0.7922.34"
+    },
+    "durationMs": 14792,
+    "timedOut": false,
+    "screenshots": []
+  },
+  "legacy": null,
+  "failedIds": [
+    "E06",
+    "E07",
+    "E12"
+  ],
+  "node": "v22.22.1",
+  "python": "3.12.5",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "skippedUi": false,
+  "commands": {
+    "api": [
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\tests",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--tb=short",
+      "--junitxml=C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\alder-run-019gfeuf\\api.xml"
+    ],
+    "ui": [
+      "C:\\Program Files\\nodejs\\node.EXE",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\ui\\run_ui.mjs",
+      "--workspace",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\variants\\capacity-blind\\workspace",
+      "--python",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\.venv\\Scripts\\python.exe",
+      "--json",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\alder-run-019gfeuf\\ui.json",
+      "--label",
+      "capacity-blind"
+    ],
+    "legacy": null
+  }
+}

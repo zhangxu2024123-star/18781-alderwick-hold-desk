@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+web/node_modules/
+verifier/.runtime-*/
+alder-legacy-*/
+alder-verify-*/
+alder-ui-*/
+alder-ui-db-*/
+alder-run-*/
+runtime-*/
+.runtime-*/
+nul

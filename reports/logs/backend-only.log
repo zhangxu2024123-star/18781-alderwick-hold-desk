@@ -1,0 +1,17 @@
+
+===== API acceptance suite (pytest, 34 tests) (exit 0, 54546 ms) =====
+..................................                                       [100%]
+- generated xml file: C:\Users\ZhangXu\Documents\deepseek-harness\default-workspace\b2_20261228_pm\18781\verifier\alder-run-ha7nzy6j\api.xml -
+34 passed in 53.75s
+
+===== UI Chromium suite (playwright-core, 6 checks) (exit 1, 38241 ms) =====
+PASS UI01 login, catalogue paging, search and seeded queue render (2499 ms)
+FAIL UI02 a created hold appears in the open queue without reload (8633 ms) — timed out after 7000 ms waiting for new hold H-1011 in the holds table
+FAIL UI03 cancelling an approved hold refreshes catalogue availability without reload (7581 ms) — timed out after 6000 ms waiting for TL-001 free count rises to 3 without reload
+FAIL UI04 stale-desk optimistic approval rolls back on VERSION_CONFLICT (8885 ms) — timed out after 7000 ms waiting for conflict banner on desk B
+FAIL UI05 lost acknowledgement retry reuses one Idempotency-Key (5684 ms) — locator.waitFor: Timeout 4000ms exceeded.
+FAIL UI06 out-of-order search response cannot overwrite newest query (3831 ms) — stale search response overwrote the latest query: ["Laser distance meter","Lawn aerator"]
+UI 1/6 passed in 37685 ms; allOk=false
+
+===== SUMMARY =====
+[FAIL] backend-only: 35/40 passed (API 34/34, UI 1/6), failed ids: UI02, UI03, UI04, UI05, UI06

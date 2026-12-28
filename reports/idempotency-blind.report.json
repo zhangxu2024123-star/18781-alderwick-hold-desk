@@ -1,0 +1,127 @@
+{
+  "label": "idempotency-blind",
+  "workspace": "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\variants\\idempotency-blind\\workspace",
+  "verdict": "FAIL",
+  "passed": 35,
+  "failed": 5,
+  "evaluated": 40,
+  "exit": 1,
+  "durationMs": 75422,
+  "startedAt": "2026-12-28T14:08:00Z",
+  "api": {
+    "tests": 34,
+    "passed": 30,
+    "failed": 4,
+    "errors": 0,
+    "skipped": 0,
+    "exit": 1,
+    "failedIds": [
+      "D03",
+      "D04",
+      "D06",
+      "E10"
+    ],
+    "failedNames": [
+      "test_d03_active_hold_uniqueness_and_failed_key_is_not_consumed",
+      "test_d04_idempotent_replay_same_body_and_mismatch",
+      "test_d06_concurrent_same_key_create_is_single_hold",
+      "test_e10_issue_idempotency_replay_and_mismatch"
+    ],
+    "timedOut": false,
+    "durationMs": 52562
+  },
+  "ui": {
+    "evaluated": 6,
+    "passed": 5,
+    "failed": 1,
+    "exit": 1,
+    "allOk": false,
+    "failedIds": [
+      "UI05"
+    ],
+    "checks": [
+      {
+        "id": "UI01",
+        "ok": true,
+        "durationMs": 2353,
+        "error": ""
+      },
+      {
+        "id": "UI02",
+        "ok": true,
+        "durationMs": 1610,
+        "error": ""
+      },
+      {
+        "id": "UI03",
+        "ok": true,
+        "durationMs": 1650,
+        "error": ""
+      },
+      {
+        "id": "UI04",
+        "ok": true,
+        "durationMs": 2204,
+        "error": ""
+      },
+      {
+        "id": "UI05",
+        "ok": false,
+        "durationMs": 9696,
+        "error": "locator.waitFor: Timeout 8000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('hold-form') to be detached\u001b[22m\n\u001b[2m    20 × locator resolved to visible <form class=\"hold-form\" data-testid=\"hold-form\">…</form>\u001b[22m\n"
+      },
+      {
+        "id": "UI06",
+        "ok": true,
+        "durationMs": 4320,
+        "error": ""
+      }
+    ],
+    "browser": {
+      "name": "chromium",
+      "executablePath": "C:\\Users\\ZhangXu\\AppData\\Local\\ms-playwright\\chromium-1234\\chrome-win64\\chrome.exe",
+      "version": "151.0.7922.34"
+    },
+    "durationMs": 22836,
+    "timedOut": false,
+    "screenshots": []
+  },
+  "legacy": null,
+  "failedIds": [
+    "D03",
+    "D04",
+    "D06",
+    "E10",
+    "UI05"
+  ],
+  "node": "v22.22.1",
+  "python": "3.12.5",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "skippedUi": false,
+  "commands": {
+    "api": [
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\.venv\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\tests",
+      "-q",
+      "-p",
+      "no:cacheprovider",
+      "--tb=short",
+      "--junitxml=C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\alder-run-p8_sos2f\\api.xml"
+    ],
+    "ui": [
+      "C:\\Program Files\\nodejs\\node.EXE",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\ui\\run_ui.mjs",
+      "--workspace",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\variants\\idempotency-blind\\workspace",
+      "--python",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\.venv\\Scripts\\python.exe",
+      "--json",
+      "C:\\Users\\ZhangXu\\Documents\\deepseek-harness\\default-workspace\\b2_20261228_pm\\18781\\verifier\\alder-run-p8_sos2f\\ui.json",
+      "--label",
+      "idempotency-blind"
+    ],
+    "legacy": null
+  }
+}
